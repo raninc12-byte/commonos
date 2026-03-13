@@ -7,10 +7,6 @@ on:
         description: "Ubuntu Desktop ISO URL (LTS recommended)"
         required: true
         default: "https://releases.ubuntu.com/24.04/ubuntu-24.04-desktop-amd64.iso"
-      upload_to_release:
-        description: "Also upload to the latest release (requires tag/release)"
-        required: false
-        default: "false"
   release:
     types: [published]
 
@@ -76,33 +72,22 @@ CommonOS build
 - Built at (UTC): $(date -u +'%Y-%m-%dT%H:%M:%SZ')
 EOF
 
-      - name: Compress (zstd)
+      - name: Split ISO for release assets
+        if: github.event_name == 'release'
         shell: bash
         run: |
           set -euo pipefail
           OUT_ISO="${{ steps.build.outputs.out_iso }}"
-          zstd -19 -T0 -f "${OUT_ISO}" -o "${OUT_ISO}.zst"
-          sha256sum "${OUT_ISO}.zst" | tee "${OUT_ISO}.zst.sha256"
-
-      - name: Split for release assets (if needed)
-        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.upload_to_release == 'true')
-        shell: bash
-        run: |
-          set -euo pipefail
-          OUT_ISO="${{ steps.build.outputs.out_iso }}"
-          ZST="${OUT_ISO}.zst"
 
           # GitHub Release assets have size limits; splitting keeps downloads reliable.
-          split -b 1900m -d -a 3 "${ZST}" "${ZST}.part"
+          split -b 1900m -d -a 3 "${OUT_ISO}" "${OUT_ISO}.part"
 
           cat > "${OUT_ISO}.reassemble.txt" <<'EOF'
 Reassemble CommonOS download:
 
-1) Download all files named "*.zst.partNNN" from the release.
+1) Download all files named "*.iso.partNNN" from the release.
 2) Reassemble:
-   cat CommonOS-*.iso.zst.part* > CommonOS.iso.zst
-3) Decompress:
-   zstd -d CommonOS.iso.zst -o CommonOS.iso
+   cat CommonOS-*.iso.part* > CommonOS.iso
 EOF
 
       - name: Upload artifacts (workflow runs)
@@ -114,8 +99,6 @@ EOF
             ${{ steps.build.outputs.out_iso }}
             ${{ steps.build.outputs.out_iso }}.sha256
             ${{ steps.build.outputs.out_iso }}.build-info.txt
-            ${{ steps.build.outputs.out_iso }}.zst
-            ${{ steps.build.outputs.out_iso }}.zst.sha256
 
       - name: Upload release assets (release builds)
         if: github.event_name == 'release'
@@ -124,7 +107,5 @@ EOF
           files: |
             ${{ steps.build.outputs.out_iso }}.sha256
             ${{ steps.build.outputs.out_iso }}.build-info.txt
-            ${{ steps.build.outputs.out_iso }}.zst.sha256
             ${{ steps.build.outputs.out_iso }}.reassemble.txt
-            ${{ steps.build.outputs.out_iso }}.zst.part*
-
+            ${{ steps.build.outputs.out_iso }}.part*
