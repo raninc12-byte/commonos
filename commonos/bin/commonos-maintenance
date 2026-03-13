@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+LOG_DIR="/var/log/commonos"
+LOG_FILE="$LOG_DIR/maintenance.log"
+mkdir -p "$LOG_DIR"
+
+timestamp() { date -Is; }
+
+{
+  echo "=== CommonOS nightly maintenance: $(timestamp) ==="
+
+  # Keep this boring and safe: update metadata, apply unattended upgrades, remove leftovers.
+  apt-get update -y
+
+  if command -v unattended-upgrade >/dev/null 2>&1; then
+    unattended-upgrade -d || true
+  else
+    apt-get upgrade -y || true
+  fi
+
+  apt-get autoremove -y || true
+  apt-get autoclean -y || true
+
+  # Keep logs from growing forever.
+  if command -v journalctl >/dev/null 2>&1; then
+    journalctl --vacuum-time=14d || true
+  fi
+
+  echo "Maintenance finished: $(timestamp)"
+  echo
+} >>"$LOG_FILE" 2>&1
+
+exit 0
+

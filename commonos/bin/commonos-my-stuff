@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TARGET="${HOME}/My Stuff"
+mkdir -p "$TARGET"/{Documents,Photos,Downloads}
+
+if command -v thunar >/dev/null 2>&1; then
+  exec thunar "$TARGET"
+fi
+
+exec xdg-open "$TARGET"
+

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SERVICE="commonos-maintenance.timer"
+
+current_state() {
+  if systemctl is-enabled --quiet "$SERVICE"; then
+    echo "on"
+  else
+    echo "off"
+  fi
+}
+
+STATE="$(current_state)"
+
+if [[ "$STATE" == "on" ]]; then
+  MSG="Maintenance-Free Mode is ON.\n\nCommonOS will handle updates and cleanup overnight so you don't see 'Please wait' screens."
+else
+  MSG="Maintenance-Free Mode is OFF.\n\nYou can turn it on to let CommonOS handle updates and cleanup overnight."
+fi
+
+CHOICE="$(zenity --list --title="CommonOS Settings" --text="$MSG" --column="Action" \
+  "Turn Maintenance-Free Mode ON" \
+  "Turn Maintenance-Free Mode OFF" \
+  "Run maintenance tonight (now)" \
+  "Close" \
+  --height=320 --width=520)"
+
+case "${CHOICE:-Close}" in
+  "Turn Maintenance-Free Mode ON")
+    systemctl enable --now "$SERVICE"
+    zenity --info --title="CommonOS" --text="All set.\n\nCommonOS will do maintenance overnight." --width=420
+    ;;
+  "Turn Maintenance-Free Mode OFF")
+    systemctl disable --now "$SERVICE"
+    zenity --info --title="CommonOS" --text="Okay.\n\nCommonOS won't run overnight maintenance automatically." --width=420
+    ;;
+  "Run maintenance tonight (now)")
+    systemctl start commonos-maintenance.service
+    zenity --info --title="CommonOS" --text="Started.\n\nMaintenance is running in the background." --width=420
+    ;;
+  *)
+    exit 0
+    ;;
+esac

@@ -1,0 +1,130 @@
+name: Build CommonOS ISO
+
+on:
+  workflow_dispatch:
+    inputs:
+      iso_url:
+        description: "Ubuntu Desktop ISO URL (LTS recommended)"
+        required: true
+        default: "https://releases.ubuntu.com/24.04/ubuntu-24.04-desktop-amd64.iso"
+      upload_to_release:
+        description: "Also upload to the latest release (requires tag/release)"
+        required: false
+        default: "false"
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      DEFAULT_ISO_URL: https://releases.ubuntu.com/24.04/ubuntu-24.04-desktop-amd64.iso
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            xorriso squashfs-tools rsync wget p7zip-full zstd
+
+      - name: Build ISO
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ISO_URL="${DEFAULT_ISO_URL}"
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            ISO_URL="${{ inputs.iso_url }}"
+          fi
+
+          WORKDIR="${RUNNER_TEMP}/commonos-build"
+          mkdir -p "${WORKDIR}"
+
+          # Use tag name on releases, otherwise short SHA.
+          VERSION="dev-${GITHUB_SHA::7}"
+          if [[ "${{ github.event_name }}" == "release" ]]; then
+            VERSION="${{ github.event.release.tag_name }}"
+          fi
+
+          OUT_ISO="${WORKDIR}/CommonOS-${VERSION}-amd64.iso"
+
+          chmod +x scripts/remaster-ubuntu.sh
+          ./scripts/remaster-ubuntu.sh --iso-url "${ISO_URL}" --workdir "${WORKDIR}" --out "${OUT_ISO}"
+
+          echo "out_iso=${OUT_ISO}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "iso_url=${ISO_URL}" >> "$GITHUB_OUTPUT"
+
+      - name: Create checksums and build info
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT_ISO="${{ steps.build.outputs.out_iso }}"
+          sha256sum "${OUT_ISO}" | tee "${OUT_ISO}.sha256"
+
+          cat > "${OUT_ISO}.build-info.txt" <<EOF
+CommonOS build
+- Version: ${{ steps.build.outputs.version }}
+- Git SHA: ${{ github.sha }}
+- Base ISO URL: ${{ steps.build.outputs.iso_url }}
+- Built at (UTC): $(date -u +'%Y-%m-%dT%H:%M:%SZ')
+EOF
+
+      - name: Compress (zstd)
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT_ISO="${{ steps.build.outputs.out_iso }}"
+          zstd -19 -T0 -f "${OUT_ISO}" -o "${OUT_ISO}.zst"
+          sha256sum "${OUT_ISO}.zst" | tee "${OUT_ISO}.zst.sha256"
+
+      - name: Split for release assets (if needed)
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.upload_to_release == 'true')
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT_ISO="${{ steps.build.outputs.out_iso }}"
+          ZST="${OUT_ISO}.zst"
+
+          # GitHub Release assets have size limits; splitting keeps downloads reliable.
+          split -b 1900m -d -a 3 "${ZST}" "${ZST}.part"
+
+          cat > "${OUT_ISO}.reassemble.txt" <<'EOF'
+Reassemble CommonOS download:
+
+1) Download all files named "*.zst.partNNN" from the release.
+2) Reassemble:
+   cat CommonOS-*.iso.zst.part* > CommonOS.iso.zst
+3) Decompress:
+   zstd -d CommonOS.iso.zst -o CommonOS.iso
+EOF
+
+      - name: Upload artifacts (workflow runs)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CommonOS-iso
+          path: |
+            ${{ steps.build.outputs.out_iso }}
+            ${{ steps.build.outputs.out_iso }}.sha256
+            ${{ steps.build.outputs.out_iso }}.build-info.txt
+            ${{ steps.build.outputs.out_iso }}.zst
+            ${{ steps.build.outputs.out_iso }}.zst.sha256
+
+      - name: Upload release assets (release builds)
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ steps.build.outputs.out_iso }}.sha256
+            ${{ steps.build.outputs.out_iso }}.build-info.txt
+            ${{ steps.build.outputs.out_iso }}.zst.sha256
+            ${{ steps.build.outputs.out_iso }}.reassemble.txt
+            ${{ steps.build.outputs.out_iso }}.zst.part*
+

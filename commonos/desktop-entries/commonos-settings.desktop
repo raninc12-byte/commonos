@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=CommonOS Settings
+Comment=Simple settings for a calmer, more reliable system
+Exec=pkexec /usr/local/bin/commonos-settings
+Icon=commonos
+Terminal=false
+Categories=Settings;System;

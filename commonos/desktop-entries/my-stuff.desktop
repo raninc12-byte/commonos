@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=My Stuff
+Comment=Your documents, photos, and downloads in one simple place
+Exec=/usr/local/bin/commonos-my-stuff
+Icon=my-stuff
+Terminal=false
+Categories=Utility;FileManager;

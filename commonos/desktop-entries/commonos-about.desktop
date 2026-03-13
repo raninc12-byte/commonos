@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=About CommonOS
+Comment=What CommonOS is and how it stays reliable
+Exec=zenity --info --title="About CommonOS" --width=520 --text="CommonOS is built for simple, reliable computing.\n\n- Traditional desktop\n- Calm visuals\n- Your files live in 'My Stuff'\n- Maintenance-Free Mode runs overnight\n\nBased on Ubuntu LTS."
+Icon=commonos
+Terminal=false
+Categories=System;
+
