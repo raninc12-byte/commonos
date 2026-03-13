@@ -4,6 +4,8 @@ param(
 
   [string]$Tag = "",
 
+  [string]$Pattern = "CommonOS-*.iso.part*",
+
   [string]$Output = ".\\CommonOS.iso"
 )
 
@@ -17,8 +19,6 @@ function Require-Cmd($name) {
 
 Require-Cmd "gh"
 
-$pattern = "CommonOS-*.iso.part*"
-
 if ([string]::IsNullOrWhiteSpace($Tag)) {
   Write-Host "No -Tag provided; using latest release for $Repo ..."
   try {
@@ -31,15 +31,25 @@ if ([string]::IsNullOrWhiteSpace($Tag)) {
   }
 }
 
-Write-Host "Downloading $pattern from $Repo@$Tag ..."
+Write-Host "Downloading $Pattern from $Repo@$Tag ..."
 try {
-  gh release download $Tag -R $Repo -p $pattern --clobber
+  gh release download $Tag -R $Repo -p $Pattern --clobber
 } catch {
   Write-Host "Download failed."
   Write-Host "Common fixes:"
   Write-Host "- Check the repo slug: OWNER/REPO"
   Write-Host "- Check the tag exists and the release is published (example: v0.1.0)"
   Write-Host "- Run: gh auth login"
+  Write-Host "- List assets for this release:"
+  Write-Host "    gh release view $Tag -R $Repo --json assets --jq '.assets[].name'"
+  try {
+    $assets = (gh release view $Tag -R $Repo --json assets --jq ".assets[].name" 2>$null)
+    if ($assets) {
+      Write-Host "Assets found:"
+      $assets | ForEach-Object { Write-Host "  - $_" }
+      Write-Host "Tip: pass a different pattern via -Pattern (example: -Pattern \"*.iso*\" or -Pattern \"*.zst\")"
+    }
+  } catch {}
   throw
 }
 
@@ -53,7 +63,7 @@ $parts =
     @{ Expression = "Name" }
   )
 if ($parts.Count -eq 0) {
-  throw "No parts found after download. Check Repo/Tag and try again."
+  throw "No parts found after download. Either the release has no split parts, or your -Pattern didn't match. List assets with: gh release view $Tag -R $Repo --json assets --jq '.assets[].name'"
 }
 
 if (Test-Path $Output) { Remove-Item -Force $Output }

@@ -58,3 +58,4 @@ copy /b CommonOS-*.iso.part* CommonOS.iso
 
 - A `.sha256` is attached; verify it if you want extra confidence.
 - If you see `release not found`, the tag you requested doesn't exist in that repo or there is no published GitHub Release for it. Run `gh release list -R OWNER/REPO` and use one of the tags it shows.
+- If you see `no assets to download`, the release exists but your `-p` pattern didn't match (or the release has no assets). List asset names with: `gh release view TAG -R OWNER/REPO --json assets --jq '.assets[].name'`.
